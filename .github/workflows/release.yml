@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate registry
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          import pathlib, sys
+          import yaml
+          index = yaml.safe_load(pathlib.Path("index.yaml").read_text())
+          total = index.get("total_models", 0)
+          files = [p for p in pathlib.Path(".").rglob("*.yaml") if p.name != "index.yaml"]
+          print(f"index total_models={total} yaml files={len(files)}")
+          assert total >= 500, f"registry unexpectedly small: {total}"
+          assert len(files) == total, f"manifest count mismatch: {len(files)} != {total}"
+          PY
+
+      - name: Build release bundles
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          tar --exclude=.git --exclude=.github --exclude='*.tar.gz' --exclude='*.zip' \
+            -czf "hitechcloud-nvidia-ai-hub-models.tar.gz" .
+          zip -qr "hitechcloud-nvidia-ai-hub-models.zip" . -x '.git/*' '.github/*' '*.tar.gz' '*.zip'
+          sha256sum hitechcloud-nvidia-ai-hub-models.tar.gz hitechcloud-nvidia-ai-hub-models.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: HiTechCloud NVIDIA AI Hub Models ${{ env.VERSION }}
+          generate_release_notes: true
+          files: |
+            hitechcloud-nvidia-ai-hub-models.tar.gz
+            hitechcloud-nvidia-ai-hub-models.zip
+            SHA256SUMS.txt
+          body: |
+            Curated model registry bundle `${{ env.VERSION }}` for [NVIDIA AI Hub](https://github.com/hitechcloudvn/nvidia-ai-hub).
+
+            - `hitechcloud-nvidia-ai-hub-models.tar.gz` / `.zip` — full manifest tree + `index.yaml`
+            - `SHA256SUMS.txt` — checksums
+            - Docker package: `docker pull ghcr.io/hitechcloudvn/hitechcloud-nvidia-ai-hub-models:${{ env.VERSION }}`
