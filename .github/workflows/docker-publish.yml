@@ -70,6 +70,9 @@ jobs:
           echo "Smoke testing $IMAGE"
           docker run -d --rm -p 8080:80 --name registry-smoke "$IMAGE"
           sleep 3
-          curl -fsS http://127.0.0.1:8080/index.yaml | grep -q "total_models"
+          # Download to a file first: piping into `grep -q` closes the pipe early
+          # and makes curl fail with exit 23 (CURLE_WRITE_ERROR).
+          curl -fsS http://127.0.0.1:8080/index.yaml -o /tmp/registry-index.yaml
+          grep -q "total_models" /tmp/registry-index.yaml
           curl -fsS http://127.0.0.1:8080/healthz
           docker stop registry-smoke
