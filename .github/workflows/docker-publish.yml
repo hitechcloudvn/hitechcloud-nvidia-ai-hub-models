@@ -63,7 +63,12 @@ jobs:
 
       - name: Smoke test image
         run: |
-          docker run -d --rm -p 8080:80 --name registry-smoke "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.ref_name }}"
+          set -euo pipefail
+          # Use an actual tag produced by metadata-action (strips the leading
+          # "v" from git tags), NOT github.ref_name which would be "v1.1.0".
+          IMAGE="$(echo '${{ steps.meta.outputs.tags }}' | head -n1)"
+          echo "Smoke testing $IMAGE"
+          docker run -d --rm -p 8080:80 --name registry-smoke "$IMAGE"
           sleep 3
           curl -fsS http://127.0.0.1:8080/index.yaml | grep -q "total_models"
           curl -fsS http://127.0.0.1:8080/healthz

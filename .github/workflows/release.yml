@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   release:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -31,13 +32,20 @@ jobs:
 
       - name: Build release bundles
         run: |
-          VERSION="${GITHUB_REF_NAME:-dev}"
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-dev}"
+          VERSION="${TAG#v}"
+          DIST="$RUNNER_TEMP/dist"
+          mkdir -p "$DIST"
+          # Build archives OUTSIDE the source tree to avoid
+          # "tar: .: file changed as we read it" from self-inclusion races.
           tar --exclude=.git --exclude=.github --exclude='*.tar.gz' --exclude='*.zip' \
-            -czf "hitechcloud-nvidia-ai-hub-models.tar.gz" .
-          zip -qr "hitechcloud-nvidia-ai-hub-models.zip" . -x '.git/*' '.github/*' '*.tar.gz' '*.zip'
-          sha256sum hitechcloud-nvidia-ai-hub-models.tar.gz hitechcloud-nvidia-ai-hub-models.zip > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+            -czf "$DIST/hitechcloud-nvidia-ai-hub-models.tar.gz" .
+          zip -qr "$DIST/hitechcloud-nvidia-ai-hub-models.zip" . -x '.git/*' '.github/*' '*.tar.gz' '*.zip'
+          (cd "$DIST" && sha256sum hitechcloud-nvidia-ai-hub-models.tar.gz hitechcloud-nvidia-ai-hub-models.zip > SHA256SUMS.txt)
+          cat "$DIST/SHA256SUMS.txt"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "DIST=$DIST" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -45,9 +53,9 @@ jobs:
           name: HiTechCloud NVIDIA AI Hub Models ${{ env.VERSION }}
           generate_release_notes: true
           files: |
-            hitechcloud-nvidia-ai-hub-models.tar.gz
-            hitechcloud-nvidia-ai-hub-models.zip
-            SHA256SUMS.txt
+            ${{ env.DIST }}/hitechcloud-nvidia-ai-hub-models.tar.gz
+            ${{ env.DIST }}/hitechcloud-nvidia-ai-hub-models.zip
+            ${{ env.DIST }}/SHA256SUMS.txt
           body: |
             Curated model registry bundle `${{ env.VERSION }}` for [NVIDIA AI Hub](https://github.com/hitechcloudvn/nvidia-ai-hub).
 
